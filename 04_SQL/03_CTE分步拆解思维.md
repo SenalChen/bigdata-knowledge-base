@@ -116,6 +116,42 @@ ORDER BY us.paid_amt DESC;
 - 给每个 CTE 起**能表达粒度**的名字：`user_daily_orders`（用户×天）、`region_1m_heat`（区域×分钟），一看名字就知道一行代表什么。
 - 每个 CTE **只做一件事**：要么只做清洗/过滤，要么只做一次聚合，要么只做一次关联。**不要在一个 CTE 里既做 3 表 JOIN 又做多层条件聚合**。
 
+### 4. 子查询 vs CTE 对比、递归 CTE 与性能误区
+
+**（1）嵌套子查询 vs CTE 直观对比（绕开 `WHERE` 不能用窗口函数的限制）：**
+
+```sql
+-- 嵌套子查询：从里往外读，嵌套多层后难以维护
+SELECT user_id, order_id
+FROM (
+    SELECT
+        user_id,
+        order_id,
+        ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY order_time DESC) AS rn
+    FROM orders
+) t
+WHERE rn = 1;
+
+-- CTE：从上往下读，结构清晰
+WITH ranked_orders AS (
+    SELECT
+        user_id,
+        order_id,
+        ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY order_time DESC) AS rn
+    FROM orders
+)
+SELECT user_id, order_id
+FROM ranked_orders
+WHERE rn = 1;
+```
+
+**（2）递归 CTE（`WITH RECURSIVE`）**：除了常规分层拆解，CTE 还支持自引用递归，常用于**树形/组织架构遍历**，或**动态生成连续日期序列**（补齐没有交易的断档日）。
+
+**（3）常见性能误区：CTE 会自动缓存/变快吗？**
+- **不一定。** 写 CTE 并不等于数据库一定会把它物化成临时表。
+- 在 **MySQL 8.0 / PostgreSQL 12+ / Spark SQL** 中，对只引用一次的简单 CTE，优化器通常会将其**内联展开**回主查询，以便继续把外层 `WHERE` 条件下推到原表走索引或分区裁剪。
+- **版本注意**：MySQL 5.7 不支持 CTE，**MySQL 8.0** 起才支持；PostgreSQL / Spark SQL / Hive / DuckDB / SQLite 3.8.3+ 均支持。
+
 ---
 
 ## 三、相关实战练习

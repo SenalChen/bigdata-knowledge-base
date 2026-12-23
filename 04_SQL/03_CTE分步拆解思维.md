@@ -171,102 +171,100 @@ WHERE rn = 1;
 
 ## 四、参考答案与错因解析
 
-<details>
-<summary>点击展开本节参考答案与前置热身答案</summary>
-
-### 「零、前置知识热身」答案
-1. `WHERE o.status = 'paid'` 在 `LEFT JOIN` 之后执行，会把右表为 `NULL` 的行过滤掉，导致 `LEFT JOIN` 退化成 `INNER JOIN`。应把条件移到 `ON u.user_id = o.user_id AND o.status = 'paid'`。
-2. 参考 SQL：
-   ```sql
-   SELECT u.user_id, u.user_name
-   FROM users u
-   WHERE NOT EXISTS (
-       SELECT 1 FROM user_login_logs l WHERE l.user_id = u.user_id
-   );
-   ```
-
-### 题 1 参考答案
-```sql
-WITH user_amt AS (
-    SELECT
-        u.user_id,
-        u.user_name,
-        u.city,
-        COALESCE(SUM(o.amount), 0) AS paid_amt
-    FROM users u
-    LEFT JOIN orders o ON u.user_id = o.user_id AND o.status = 'paid'
-    GROUP BY u.user_id, u.user_name, u.city
-),
-city_avg AS (
-    SELECT city, AVG(paid_amt) AS avg_city_amt
-    FROM user_amt
-    GROUP BY city
-)
-SELECT
-    ua.user_id,
-    ua.user_name,
-    ua.city,
-    ua.paid_amt,
-    ROUND(ca.avg_city_amt, 2) AS avg_city_amt,
-    ROUND(ua.paid_amt - ca.avg_city_amt, 2) AS diff_amt
-FROM user_amt ua
-JOIN city_avg ca ON ua.city = ca.city
-WHERE ua.paid_amt > ca.avg_city_amt
-ORDER BY diff_amt DESC;
-```
-
-### 题 2 参考答案
-```sql
-WITH cat_sales AS (
-    SELECT
-        oi.category,
-        SUM(oi.qty * oi.unit_price) AS cat_amt
-    FROM order_items oi
-    JOIN orders o ON oi.order_id = o.order_id
-    WHERE o.status = 'paid'
-    GROUP BY oi.category
-),
-total_sales AS (
-    SELECT SUM(cat_amt) AS all_amt FROM cat_sales
-)
-SELECT
-    c.category,
-    c.cat_amt,
-    ROUND(c.cat_amt * 100.0 / t.all_amt, 2) AS pct
-FROM cat_sales c
-CROSS JOIN total_sales t
-ORDER BY pct DESC;
-```
-*(掌握第 06 节窗口函数后，第 2 题甚至不需要 `total_sales` 这个 CTE，用 `SUM(cat_amt) OVER()` 一行即可完成；此处先练熟 CTE 拆解思维。)*
-
-### 题 3 参考答案
-```sql
-WITH clean_events AS (
-    SELECT event_id, vehicle_id, region_id, speed
-    FROM vehicle_events
-    WHERE region_id IS NOT NULL
-),
-global_stat AS (
-    SELECT AVG(speed * 1.0) AS global_avg_speed
-    FROM clean_events
-),
-vehicle_stat AS (
-    SELECT
-        vehicle_id,
-        COUNT(DISTINCT region_id) AS region_cnt,
-        AVG(speed * 1.0) AS avg_speed
-    FROM clean_events
-    GROUP BY vehicle_id
-)
-SELECT
-    v.vehicle_id,
-    v.region_cnt,
-    ROUND(v.avg_speed, 2) AS avg_speed,
-    ROUND(g.global_avg_speed, 2) AS global_avg_speed
-FROM vehicle_stat v
-CROSS JOIN global_stat g
-WHERE v.region_cnt >= 2
-  AND v.avg_speed > g.global_avg_speed;
-```
-
-</details>
+> [!tip]- 点击展开本节参考答案与前置热身答案
+>
+> ### 「零、前置知识热身」答案
+> 1. `WHERE o.status = 'paid'` 在 `LEFT JOIN` 之后执行，会把右表为 `NULL` 的行过滤掉，导致 `LEFT JOIN` 退化成 `INNER JOIN`。应把条件移到 `ON u.user_id = o.user_id AND o.status = 'paid'`。
+> 2. 参考 SQL：
+>
+> ```sql
+> SELECT u.user_id, u.user_name
+> FROM users u
+> WHERE NOT EXISTS (
+>     SELECT 1 FROM user_login_logs l WHERE l.user_id = u.user_id
+> );
+> ```
+>
+> ### 题 1 参考答案
+> ```sql
+> WITH user_amt AS (
+>     SELECT
+>         u.user_id,
+>         u.user_name,
+>         u.city,
+>         COALESCE(SUM(o.amount), 0) AS paid_amt
+>     FROM users u
+>     LEFT JOIN orders o ON u.user_id = o.user_id AND o.status = 'paid'
+>     GROUP BY u.user_id, u.user_name, u.city
+> ),
+> city_avg AS (
+>     SELECT city, AVG(paid_amt) AS avg_city_amt
+>     FROM user_amt
+>     GROUP BY city
+> )
+> SELECT
+>     ua.user_id,
+>     ua.user_name,
+>     ua.city,
+>     ua.paid_amt,
+>     ROUND(ca.avg_city_amt, 2) AS avg_city_amt,
+>     ROUND(ua.paid_amt - ca.avg_city_amt, 2) AS diff_amt
+> FROM user_amt ua
+> JOIN city_avg ca ON ua.city = ca.city
+> WHERE ua.paid_amt > ca.avg_city_amt
+> ORDER BY diff_amt DESC;
+> ```
+>
+> ### 题 2 参考答案
+> ```sql
+> WITH cat_sales AS (
+>     SELECT
+>         oi.category,
+>         SUM(oi.qty * oi.unit_price) AS cat_amt
+>     FROM order_items oi
+>     JOIN orders o ON oi.order_id = o.order_id
+>     WHERE o.status = 'paid'
+>     GROUP BY oi.category
+> ),
+> total_sales AS (
+>     SELECT SUM(cat_amt) AS all_amt FROM cat_sales
+> )
+> SELECT
+>     c.category,
+>     c.cat_amt,
+>     ROUND(c.cat_amt * 100.0 / t.all_amt, 2) AS pct
+> FROM cat_sales c
+> CROSS JOIN total_sales t
+> ORDER BY pct DESC;
+> ```
+> *(掌握第 06 节窗口函数后，第 2 题甚至不需要 `total_sales` 这个 CTE，用 `SUM(cat_amt) OVER()` 一行即可完成；此处先练熟 CTE 拆解思维。)*
+>
+> ### 题 3 参考答案
+> ```sql
+> WITH clean_events AS (
+>     SELECT event_id, vehicle_id, region_id, speed
+>     FROM vehicle_events
+>     WHERE region_id IS NOT NULL
+> ),
+> global_stat AS (
+>     SELECT AVG(speed * 1.0) AS global_avg_speed
+>     FROM clean_events
+> ),
+> vehicle_stat AS (
+>     SELECT
+>         vehicle_id,
+>         COUNT(DISTINCT region_id) AS region_cnt,
+>         AVG(speed * 1.0) AS avg_speed
+>     FROM clean_events
+>     GROUP BY vehicle_id
+> )
+> SELECT
+>     v.vehicle_id,
+>     v.region_cnt,
+>     ROUND(v.avg_speed, 2) AS avg_speed,
+>     ROUND(g.global_avg_speed, 2) AS global_avg_speed
+> FROM vehicle_stat v
+> CROSS JOIN global_stat g
+> WHERE v.region_cnt >= 2
+>   AND v.avg_speed > g.global_avg_speed;
+> ```

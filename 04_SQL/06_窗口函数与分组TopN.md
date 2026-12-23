@@ -115,104 +115,102 @@ FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT(含普通表达式) → W
 
 ## 四、参考答案与错因解析
 
-<details>
-<summary>点击展开本节参考答案与前置热身答案</summary>
-
-### 「零、前置知识热身」答案
-1. `FROM users u1 JOIN users u2 ON u1.city = u2.city AND u1.user_id < u2.user_id`。
-2. 参考 SQL：
-   ```sql
-   SELECT o1.user_id, o1.order_id, o1.amount
-   FROM orders o1
-   WHERE o1.status = 'paid'
-     AND NOT EXISTS (
-         SELECT 1 FROM orders o2
-         WHERE o2.status = 'paid'
-           AND o2.user_id = o1.user_id
-           AND (o2.amount > o1.amount
-                OR (o2.amount = o1.amount AND o2.order_id > o1.order_id))
-     );
-   ```
-
-### 题 1 参考答案
-```sql
-WITH ranked AS (
-    SELECT
-        user_id,
-        order_id,
-        order_time,
-        amount,
-        ROW_NUMBER() OVER (
-            PARTITION BY user_id
-            ORDER BY order_time DESC, order_id DESC
-        ) AS rn
-    FROM orders
-    WHERE status = 'paid'
-)
-SELECT user_id, order_id, order_time, amount
-FROM ranked
-WHERE rn = 1
-ORDER BY user_id;
-```
-
-### 题 2 参考答案
-```sql
-WITH user_city_amt AS (
-    SELECT
-        u.city,
-        u.user_id,
-        u.user_name,
-        COALESCE(SUM(o.amount), 0) AS paid_amt
-    FROM users u
-    LEFT JOIN orders o ON u.user_id = o.user_id AND o.status = 'paid'
-    GROUP BY u.city, u.user_id, u.user_name
-),
-city_ranked AS (
-    SELECT
-        city,
-        user_id,
-        user_name,
-        paid_amt,
-        SUM(paid_amt) OVER (PARTITION BY city) AS city_total_amt,
-        DENSE_RANK() OVER (PARTITION BY city ORDER BY paid_amt DESC) AS rnk
-    FROM user_city_amt
-)
-SELECT
-    city,
-    user_id,
-    user_name,
-    paid_amt,
-    rnk,
-    CASE
-        WHEN city_total_amt = 0 THEN 0
-        ELSE ROUND(paid_amt * 100.0 / city_total_amt, 2)
-    END AS city_share_pct
-FROM city_ranked
-WHERE rnk <= 2
-ORDER BY city, rnk, user_id;
-```
-- **亮点**：注意最后 `CASE WHEN city_total_amt = 0 THEN 0` 防除零保护（广州总消费为 0，直接除会报错 `division by zero`！）。这是工程上非常重要的防御式 SQL 习惯。
-
-### 题 3 参考答案
-```sql
-WITH ranked_events AS (
-    SELECT
-        region_id,
-        event_id,
-        vehicle_id,
-        event_time,
-        speed,
-        ROW_NUMBER() OVER (
-            PARTITION BY region_id
-            ORDER BY speed DESC, event_time DESC
-        ) AS rn
-    FROM vehicle_events
-    WHERE region_id IS NOT NULL
-)
-SELECT region_id, event_id, vehicle_id, event_time, speed, rn
-FROM ranked_events
-WHERE rn <= 2
-ORDER BY region_id, rn;
-```
-
-</details>
+> [!tip]- 点击展开本节参考答案与前置热身答案
+>
+> ### 「零、前置知识热身」答案
+> 1. `FROM users u1 JOIN users u2 ON u1.city = u2.city AND u1.user_id < u2.user_id`。
+> 2. 参考 SQL：
+>
+> ```sql
+> SELECT o1.user_id, o1.order_id, o1.amount
+> FROM orders o1
+> WHERE o1.status = 'paid'
+>   AND NOT EXISTS (
+>       SELECT 1 FROM orders o2
+>       WHERE o2.status = 'paid'
+>         AND o2.user_id = o1.user_id
+>         AND (o2.amount > o1.amount
+>              OR (o2.amount = o1.amount AND o2.order_id > o1.order_id))
+>   );
+> ```
+>
+> ### 题 1 参考答案
+> ```sql
+> WITH ranked AS (
+>     SELECT
+>         user_id,
+>         order_id,
+>         order_time,
+>         amount,
+>         ROW_NUMBER() OVER (
+>             PARTITION BY user_id
+>             ORDER BY order_time DESC, order_id DESC
+>         ) AS rn
+>     FROM orders
+>     WHERE status = 'paid'
+> )
+> SELECT user_id, order_id, order_time, amount
+> FROM ranked
+> WHERE rn = 1
+> ORDER BY user_id;
+> ```
+>
+> ### 题 2 参考答案
+> ```sql
+> WITH user_city_amt AS (
+>     SELECT
+>         u.city,
+>         u.user_id,
+>         u.user_name,
+>         COALESCE(SUM(o.amount), 0) AS paid_amt
+>     FROM users u
+>     LEFT JOIN orders o ON u.user_id = o.user_id AND o.status = 'paid'
+>     GROUP BY u.city, u.user_id, u.user_name
+> ),
+> city_ranked AS (
+>     SELECT
+>         city,
+>         user_id,
+>         user_name,
+>         paid_amt,
+>         SUM(paid_amt) OVER (PARTITION BY city) AS city_total_amt,
+>         DENSE_RANK() OVER (PARTITION BY city ORDER BY paid_amt DESC) AS rnk
+>     FROM user_city_amt
+> )
+> SELECT
+>     city,
+>     user_id,
+>     user_name,
+>     paid_amt,
+>     rnk,
+>     CASE
+>         WHEN city_total_amt = 0 THEN 0
+>         ELSE ROUND(paid_amt * 100.0 / city_total_amt, 2)
+>     END AS city_share_pct
+> FROM city_ranked
+> WHERE rnk <= 2
+> ORDER BY city, rnk, user_id;
+> ```
+> - **亮点**：注意最后 `CASE WHEN city_total_amt = 0 THEN 0` 防除零保护（广州总消费为 0，直接除会报错 `division by zero`！）。这是工程上非常重要的防御式 SQL 习惯。
+>
+> ### 题 3 参考答案
+> ```sql
+> WITH ranked_events AS (
+>     SELECT
+>         region_id,
+>         event_id,
+>         vehicle_id,
+>         event_time,
+>         speed,
+>         ROW_NUMBER() OVER (
+>             PARTITION BY region_id
+>             ORDER BY speed DESC, event_time DESC
+>         ) AS rn
+>     FROM vehicle_events
+>     WHERE region_id IS NOT NULL
+> )
+> SELECT region_id, event_id, vehicle_id, event_time, speed, rn
+> FROM ranked_events
+> WHERE rn <= 2
+> ORDER BY region_id, rn;
+> ```
